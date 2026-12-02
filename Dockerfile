@@ -21,7 +21,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
-RUN bun run typecheck && bun run test && bun run build
+RUN bun run build && bun run typecheck && bun run test
 
 FROM node:22-bookworm-slim AS node-runtime
 
