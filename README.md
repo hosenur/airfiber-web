@@ -1,6 +1,6 @@
-# WaterFiber
+# airfiber-web
 
-WaterFiber is a browser phone for a JioFiber or AirFiber voice line. It runs beside the router on a Linux host and presents calling controls in a browser. Live calling is still being validated.
+airfiber-web is a browser phone for a JioFiber or AirFiber voice line. It runs beside the router on a Linux host and presents calling controls in a browser. Outgoing calling has been validated on a live line; full browser audio remains in testing.
 
 ## How it works
 
@@ -8,7 +8,7 @@ WaterFiber is a browser phone for a JioFiber or AirFiber voice line. It runs bes
 - Nitro 3 serves the client and API with Bun. TypeScript handles router provisioning, call state, authentication, and WebRTC signaling. A Node.js worker runs the native WebRTC module because its libuv calls are not supported by Bun.
 - A native PJSIP helper handles SIP over TLS and AMR audio. The helper exchanges JSON and PCM audio with the Bun process. There is no Python or Android runtime.
 
-The router issues temporary SIP credentials. WaterFiber keeps them in memory and does not return them to the browser. Run the service on a LAN or trusted private network; browser microphone access also requires HTTPS or localhost.
+The router issues temporary SIP credentials. airfiber-web keeps them in memory and does not return them to the browser. Run the service on a LAN or trusted private network; browser microphone access also requires HTTPS or localhost.
 
 ## Configuration
 
@@ -46,4 +46,4 @@ bun run dev
 
 ## License and attribution
 
-WaterFiber is licensed under GPL-2.0-or-later. Protocol behavior was learned from the [jf-landline project](https://github.com/arnab8820/jf-landline) and an earlier local prototype; neither project's source is bundled here. The Docker build compiles [PJSIP](https://www.pjsip.org/licensing.htm), which is available under GPL-2.0-or-later or a commercial license. WaterFiber is not affiliated with Reliance Jio.
+airfiber-web is licensed under GPL-2.0-or-later. Protocol behavior was learned from the [jf-landline project](https://github.com/arnab8820/jf-landline) and an earlier local prototype; neither project's source is bundled here. The Docker build compiles [PJSIP](https://www.pjsip.org/licensing.htm), which is available under GPL-2.0-or-later or a commercial license. airfiber-web is not affiliated with Reliance Jio.

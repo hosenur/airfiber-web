@@ -16,4 +16,4 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: bun run build
-      - run: docker build -t waterfiber:ci .
+      - run: docker build -t airfiber-web:ci .

@@ -115,7 +115,7 @@ function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-8 px-5 py-10 sm:py-16">
       <header className="space-y-2">
-        <p className="text-sm font-semibold uppercase tracking-widest text-primary">WaterFiber</p>
+        <p className="text-sm font-semibold uppercase tracking-widest text-primary">airfiber-web</p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Voice line</h1>
         <p className="text-muted-foreground">Call through your home JioFiber or AirFiber connection.</p>
       </header>

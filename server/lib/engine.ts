@@ -45,7 +45,7 @@ class Engine {
     try {
       const host = process.env.ROUTER_HOST
       const publicIp = process.env.PUBLIC_IP
-      const deviceName = process.env.DEVICE_NAME || 'waterfiber'
+      const deviceName = process.env.DEVICE_NAME || 'airfiber-web'
       if (!host || !publicIp) throw new Error('Set ROUTER_HOST and PUBLIC_IP')
       this.state.registrationStatus = 'contacting router'
       this.state.router = await routerInfo(host)
