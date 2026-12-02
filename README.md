@@ -22,3 +22,12 @@ Protocol behavior was learned from the [jf-landline project](https://github.com/
 4. Connect browser audio, add playback, and run end-to-end call checks.
 
 Commits follow those boundaries so each step can be reviewed independently.
+
+## Run the current scaffold
+
+```sh
+bun install --frozen-lockfile
+bun run dev
+```
+
+The Docker build uses Nitro's `bun` preset. `docker compose up --build` runs the container on the host network, which the SIP bridge will need to reach the local Jio router. The current health route returns `sipReady: false` until calling support is implemented.

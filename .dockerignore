@@ -1,0 +1,9 @@
+.git
+.github
+.nitro
+.output
+.env
+.env.*
+!.env.example
+node_modules
+*.log
