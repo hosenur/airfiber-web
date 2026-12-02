@@ -1,4 +1,4 @@
-# Jio web phone
+# WaterFiber
 
 A browser phone for a JioFiber or AirFiber voice line, running on a Linux host beside the router. This repository is a Node.js rebuild of an earlier Python prototype. It is under development and cannot place calls yet.
 

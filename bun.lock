@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "jio-webphone",
+      "name": "waterfiber",
       "dependencies": {
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-router": "^1.170.46",
