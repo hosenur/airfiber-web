@@ -1,0 +1,34 @@
+--- a/pjsip/src/pjsua-lib/pjsua_acc.c
++++ b/pjsip/src/pjsua-lib/pjsua_acc.c
+@@ -1873,9 +1873,8 @@
+                 /* Need to use outbound, append the contact with
+                  * +sip.instance and reg-id parameters.
+                  */
+                 pj_strcat(&reg_contact, &acc->rfc5626_regprm);
+-                pj_strcat(&reg_contact, &acc->rfc5626_instprm);
+             } else {
+                 acc->rfc5626_status = OUTBOUND_NA;
+             }
+
+@@ -4112,8 +4112,8 @@
+     /* Create the contact header */
+     contact->ptr = (char*)pj_pool_alloc(pool, PJSIP_MAX_URL_SIZE);
+     contact->slen = pj_ansi_snprintf(contact->ptr, PJSIP_MAX_URL_SIZE,
+-                                     "%s%.*s%s<%s:%.*s%s%s%.*s%s:%d%s%.*s%s>%.*s",
++                                     "%s%.*s%s<%s:%.*s%s%s%.*s%s:%d%s%.*s%s>%.*s%.*s",
+                                      (acc->display.slen?"\"" : ""),
+                                      (int)acc->display.slen,
+                                      acc->display.ptr,
+                                      (acc->display.slen?"\" " : ""),
+@@ -4130,8 +4130,10 @@
+                                      (int)acc->cfg.contact_uri_params.slen,
+                                      acc->cfg.contact_uri_params.ptr,
+                                      (acc->cfg.use_rfc5626? ob: ""),
+                                      (int)acc->cfg.contact_params.slen,
+-                                     acc->cfg.contact_params.ptr);
++                                     acc->cfg.contact_params.ptr,
++                                     (acc->cfg.use_rfc5626? (int)acc->rfc5626_instprm.slen: 0),
++                                     (acc->cfg.use_rfc5626? acc->rfc5626_instprm.ptr: ""));
+     if (contact->slen < 1 || contact->slen >= (int)PJSIP_MAX_URL_SIZE)
+         return PJ_ETOOSMALL;
+     return PJ_SUCCESS;

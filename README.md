@@ -1,33 +1,49 @@
 # WaterFiber
 
-A browser phone for a JioFiber or AirFiber voice line, running on a Linux host beside the router. This repository is a Node.js rebuild of an earlier Python prototype. It is under development and cannot place calls yet.
+WaterFiber is a browser phone for a JioFiber or AirFiber voice line. It runs beside the router on a Linux host and presents calling controls in a browser. Live calling is still being validated.
 
-## Architecture
+## How it works
 
-- Vite builds the React client. TanStack Router owns client routes. Intent UI supplies accessible components.
-- Nitro 3 serves the client and HTTP API in one Node.js process.
-- A native PJSIP bridge will handle SIP over TLS, AMR media, and Jio-specific headers. Node.js will own provisioning, call state, WebRTC signaling, and the browser audio bridge.
+- Vite builds the React client, TanStack Router handles routes, and Intent UI supplies interface components.
+- Nitro 3 serves the client and API with Bun. TypeScript handles router provisioning, call state, authentication, and WebRTC signaling. A Node.js worker runs the native WebRTC module because its libuv calls are not supported by Bun.
+- A native PJSIP helper handles SIP over TLS and AMR audio. The helper exchanges JSON and PCM audio with the Bun process. There is no Python or Android runtime.
 
-The app runs on the LAN or a trusted private network. It fetches temporary SIP credentials from the router and must never write them to disk or return them to the browser.
+The router issues temporary SIP credentials. WaterFiber keeps them in memory and does not return them to the browser. Run the service on a LAN or trusted private network; browser microphone access also requires HTTPS or localhost.
 
-## Source notes
+## Configuration
 
-Protocol behavior was learned from the [jf-landline project](https://github.com/arnab8820/jf-landline) and the earlier local web phone. No Android application or source from jf-landline is bundled here. PJSIP is [GPL-2.0-or-later or commercially licensed](https://www.pjsip.org/licensing.htm); the distribution license for this project will be settled before a public release.
+Copy `.env.example` to `.env` and set:
 
-## Development plan
+| Variable | Purpose |
+| --- | --- |
+| `ROUTER_HOST` | Local address of the Jio router |
+| `PUBLIC_IP` | LAN address of the Linux host for SIP media |
+| `DEVICE_NAME` | Virtual device name used for router provisioning |
+| `WEB_USER`, `WEB_PASSWORD` | Basic authentication for the phone API |
+| `AUTO_ANSWER` | Set to `true` only if incoming calls should answer automatically |
 
-1. Establish the Node.js, Nitro, Vite, React, Router, and Intent UI foundation.
-2. Port router provisioning and test it without logging credentials.
-3. Add the native SIP bridge and validate registration, outgoing calls, and incoming calls on a Jio line.
-4. Connect browser audio, add playback, and run end-to-end call checks.
+`.env` is ignored by Git. Enter a test destination through the browser dialer; do not store personal numbers or router credentials in source files.
 
-Commits follow those boundaries so each step can be reviewed independently.
+## Run
 
-## Run the current scaffold
+The Docker build compiles the native PJSIP helper and uses Nitro's Bun preset. On a Linux host connected to the router:
+
+```sh
+docker compose up --build -d
+docker compose ps
+```
+
+The service uses host networking so SIP and RTP can reach the router. It listens on port `8088`. `/api/health` reports `sipReady` when the SIP line is registered. Open the page over HTTPS through a trusted reverse proxy to use the browser microphone.
+
+For frontend development:
 
 ```sh
 bun install --frozen-lockfile
 bun run dev
 ```
 
-The Docker build uses Nitro's `bun` preset. `docker compose up --build` runs the container on the host network, which the SIP bridge will need to reach the local Jio router. The current health route returns `sipReady: false` until calling support is implemented.
+`bun run typecheck`, `bun run test`, and `bun run build` also run in GitHub Actions. A development server without the native helper and router can render the UI but cannot place calls.
+
+## License and attribution
+
+WaterFiber is licensed under GPL-2.0-or-later. Protocol behavior was learned from the [jf-landline project](https://github.com/arnab8820/jf-landline) and an earlier local prototype; neither project's source is bundled here. The Docker build compiles [PJSIP](https://www.pjsip.org/licensing.htm), which is available under GPL-2.0-or-later or a commercial license. WaterFiber is not affiliated with Reliance Jio.
