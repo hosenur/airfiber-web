@@ -1,0 +1,9 @@
+node_modules/
+.output/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+routeTree.gen.ts
