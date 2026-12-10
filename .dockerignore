@@ -7,3 +7,7 @@
 !.env.example
 node_modules
 *.log
+
+/data/
+
+/airfiber-root.crt

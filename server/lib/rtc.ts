@@ -20,17 +20,12 @@ export class RtcBridge {
     const worker = spawn(binary, [script], { stdio: ['pipe', 'pipe', 'pipe'] })
     this.worker = worker
     worker.stdout.setEncoding('utf8')
-    worker.stdout.on('data', (chunk: string) => this.receive(chunk))
+    worker.stdout.on('data', (chunk: string) => { if (this.worker === worker) this.receive(chunk) })
     worker.stderr.on('data', () => { /* Do not log WebRTC internals. */ })
-    worker.on('error', () => this.stopped())
-    worker.on('exit', () => this.stopped())
-  }
-
-  private stopped() {
-    this.worker = undefined
-    this.isConnected = false
-    for (const request of this.pending.values()) request.reject(new Error('Browser audio worker stopped'))
-    this.pending.clear()
+    const stopped = () => { if (this.worker === worker) this.close() }
+    worker.stdin.on('error', stopped)
+    worker.on('error', stopped)
+    worker.on('exit', stopped)
   }
 
   private receive(chunk: string) {
@@ -67,6 +62,7 @@ export class RtcBridge {
   }
 
   async offer(sdp: string) {
+    this.close()
     this.start()
     const id = this.nextId++
     return new Promise<Answer>((resolve, reject) => {
@@ -83,8 +79,13 @@ export class RtcBridge {
     })
   }
 
-  async close() {
+  close() {
+    const worker = this.worker
+    this.worker = undefined
     this.isConnected = false
-    if (this.worker?.stdin.writable) this.send({ type: 'close' })
+    this.stdout = ''
+    for (const request of this.pending.values()) request.reject(new Error('Browser audio worker stopped'))
+    this.pending.clear()
+    worker?.kill()
   }
 }

@@ -15,6 +15,12 @@ export interface Account {
 
 const MAX_RESPONSE_BYTES = 1024 * 1024
 
+export class RouterHttpError extends Error {
+  constructor(readonly statusCode: number) {
+    super(`Router returned HTTP ${statusCode}`)
+  }
+}
+
 export function deviceIdentity(hostname: string) {
   let value = 0
   for (const byte of Buffer.from(hostname, 'utf8')) value = (Math.imul(value, 33) + byte) >>> 0
@@ -72,12 +78,12 @@ function readRouter(url: URL, insecureRouterTls = false): Promise<string> {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === 'https:' ? https : http
     const request = transport.get(url, {
-      timeout: 10_000,
+      signal: AbortSignal.timeout(10_000),
       ...(insecureRouterTls ? { rejectUnauthorized: false } : {}),
     }, (response) => {
       if (response.statusCode !== 200) {
         response.resume()
-        reject(new Error(`Router returned HTTP ${response.statusCode ?? 'unknown'}`))
+        reject(new RouterHttpError(response.statusCode ?? 0))
         return
       }
       const chunks: Buffer[] = []
@@ -93,7 +99,6 @@ function readRouter(url: URL, insecureRouterTls = false): Promise<string> {
       response.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
       response.on('error', reject)
     })
-    request.on('timeout', () => request.destroy(new Error('Router request timed out')))
     request.on('error', reject)
   })
 }

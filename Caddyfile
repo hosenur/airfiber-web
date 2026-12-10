@@ -1,0 +1,10 @@
+{
+  auto_https disable_redirects
+  skip_install_trust
+}
+
+https://{$LAN_IP}:8443, https://airfiber.lan:8443, https://phone.lan {
+  bind {$LAN_IP}
+  tls internal
+  reverse_proxy 127.0.0.1:8088
+}

@@ -72,7 +72,6 @@ struct AudioBridge : AudioMediaPort {
 
 struct JioCall : Call {
   State& state;
-  bool mediaConnected = false;
   JioCall(Account& account, State& state, int id = PJSUA_INVALID_ID);
   void onCallState(OnCallStateParam& param) override;
   void onCallMediaState(OnCallMediaStateParam& param) override;
@@ -91,7 +90,6 @@ struct State {
   std::unique_ptr<AudioBridge> audio;
   std::unique_ptr<JioAccount> account;
   std::unique_ptr<JioCall> call;
-  std::vector<std::unique_ptr<JioCall>> rejectedCalls;
   std::mutex mutex;
   std::queue<json> events;
   std::queue<std::string> mic;
@@ -101,7 +99,9 @@ struct State {
   bool deleteCall = false;
   bool autoAnswer = false;
   std::chrono::steady_clock::time_point autoAnswerAt{};
+  std::chrono::steady_clock::time_point registrationExpiresAt{};
   std::string registrationStatus = "starting";
+  int registrationCode = 0;
   std::string publicIp;
 
   void emit(json event) {
@@ -109,7 +109,15 @@ struct State {
     if (events.size() < 100) events.push(std::move(event));
   }
   void emitStatus() {
-    emit({{"type", "status"}, {"registered", registered}, {"registrationStatus", registrationStatus}, {"call", callState}});
+    // A live helper can still lose its binding without a final REGISTER callback.
+    if (registered && registrationExpiresAt != std::chrono::steady_clock::time_point{} &&
+        std::chrono::steady_clock::now() >= registrationExpiresAt) {
+      registered = false;
+      registrationStatus = "SIP registration expired";
+      registrationCode = 0;
+    }
+    emit({{"type", "status"}, {"registered", registered}, {"registrationStatus", registrationStatus},
+      {"registrationCode", registrationCode}, {"call", callState}});
   }
   void drain() {
     std::queue<json> pending;
@@ -152,16 +160,18 @@ void AudioBridge::onFrameRequested(MediaFrame& frame) {
 JioCall::JioCall(Account& account, State& state, int id) : Call(account, id), state(state) {}
 
 void JioCall::connectMedia() {
-  if (mediaConnected) return;
+  if (state.call.get() != this) return;
   try {
+    // PJSIP can replace early media at answer and reuse its conference port ID.
+    // Reconnect both directions even when the port ID hasn't changed.
     auto media = getAudioMedia(-1);
     media.startTransmit(*state.audio);
     state.audio->startTransmit(media);
-    mediaConnected = true;
   } catch (const Error&) { /* Media can become available after the state callback. */ }
 }
 
 void JioCall::onCallState(OnCallStateParam&) {
+  if (state.call.get() != this) return;
   try {
     auto info = getInfo();
     state.callState["state"] = info.state == PJSIP_INV_STATE_CONFIRMED ? "active"
@@ -173,7 +183,9 @@ void JioCall::onCallState(OnCallStateParam&) {
       state.callState["state"] = "idle";
       state.deleteCall = true;
       state.autoAnswerAt = {};
-    } else connectMedia();
+      std::lock_guard lock(state.mutex);
+      state.mic = {};
+    } else if (info.state == PJSIP_INV_STATE_CONFIRMED) connectMedia();
     state.emitStatus();
   } catch (const Error& error) { state.emit({{"type", "error"}, {"message", error.reason}}); }
 }
@@ -183,6 +195,10 @@ void JioCall::onCallMediaState(OnCallMediaStateParam&) { connectMedia(); }
 void JioAccount::onRegState(OnRegStateParam& param) {
   try {
     state.registered = getInfo().regIsActive;
+    state.registrationExpiresAt = {};
+    if (state.registered && param.expiration > 0 && param.expiration != PJSIP_EXPIRES_NOT_SPECIFIED)
+      state.registrationExpiresAt = std::chrono::steady_clock::now() + std::chrono::seconds(param.expiration);
+    state.registrationCode = param.code;
     state.registrationStatus = std::to_string(param.code) + " " + param.reason;
     state.emitStatus();
   } catch (const Error& error) { state.emit({{"type", "error"}, {"message", error.reason}}); }
@@ -190,11 +206,8 @@ void JioAccount::onRegState(OnRegStateParam& param) {
 
 void JioAccount::onIncomingCall(OnIncomingCallParam& param) {
   if (state.call) {
-    auto second = std::make_unique<JioCall>(*this, state, param.callId);
-    CallOpParam response;
-    response.statusCode = PJSIP_SC_BUSY_HERE;
-    second->answer(response);
-    state.rejectedCalls.push_back(std::move(second));
+    // The previous call object may still be waiting for cleanup.
+    pjsua_call_answer(param.callId, PJSIP_SC_BUSY_HERE, nullptr, nullptr);
     return;
   }
   state.call = std::make_unique<JioCall>(*this, state, param.callId);
@@ -215,6 +228,7 @@ void State::start(const json& init) {
   config.logConfig.level = 0;
   config.logConfig.consoleLevel = 0;
   config.uaConfig.userAgent = "JUICEJFV-1.3.32";
+  config.uaConfig.maxCalls = 1;
   config.uaConfig.threadCnt = 0;
   config.medConfig.clockRate = 8000;
   config.medConfig.sndClockRate = 8000;
@@ -278,6 +292,10 @@ void State::registerAccount() {
   cfg.regConfig.registrarUri = "sip:" + domain + ";transport=tls";
   cfg.regConfig.timeoutSec = 300;
   cfg.regConfig.registerOnAdd = true;
+  cfg.regConfig.firstRetryIntervalSec = 10;
+  cfg.regConfig.retryIntervalSec = 25;
+  cfg.regConfig.randomRetryIntervalSec = 5;
+  cfg.regConfig.dropCallsOnFail = false;
   for (const auto& pair : {std::pair<std::string, std::string>{"P-Access-Network-Info", "IEEE-802.11"}, {"P-Preferred-Identity", idUri}}) {
     SipHeader header; header.hName = pair.first; header.hValue = pair.second;
     cfg.regConfig.headers.push_back(header);
@@ -317,7 +335,14 @@ void State::dial(const std::string& number) {
     param.txOption.headers.push_back(header);
   }
   const auto realm = credentials.value("realm", "").empty() ? credentials.value("homeDomain", "ko.wln.ims.jio.com") : credentials.value("realm", "");
-  call->makeCall("<sip:" + digits + "@" + realm + ">", param);
+  try {
+    call->makeCall("<sip:" + digits + "@" + realm + ">", param);
+  } catch (...) {
+    call.reset();
+    callState["state"] = "idle";
+    emitStatus();
+    throw;
+  }
   emitStatus();
 }
 
@@ -337,10 +362,17 @@ void State::hangup() {
 
 void State::command(const json& command) {
   const auto name = command.at("type").get<std::string>();
-  if (name == "dial") dial(command.at("number").get<std::string>());
-  else if (name == "answer") answer();
-  else if (name == "hangup") hangup();
-  else if (name == "mic") {
+  if (name == "dial" || name == "answer" || name == "hangup") {
+    json result = {{"type", "action"}, {"id", command.at("id")}};
+    try {
+      if (name == "dial") dial(command.at("number").get<std::string>());
+      else if (name == "answer") answer();
+      else hangup();
+    } catch (const Error&) { result["error"] = "SIP could not " + name; }
+    catch (const std::exception& error) { result["error"] = error.what(); }
+    emit(std::move(result));
+  } else if (name == "mic") {
+    if (callState.value("state", "") != "active") return;
     auto pcm = decode64(command.at("pcm").get<std::string>());
     if (pcm.size() != FRAME_BYTES) return;
     std::lock_guard lock(mutex);

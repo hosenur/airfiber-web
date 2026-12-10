@@ -1,10 +1,8 @@
 import { defineHandler } from 'nitro/h3'
-import { authenticationError } from '../lib/auth'
 import { engine } from '../lib/engine'
+import { tabTokenHeader } from '../lib/call'
 
 export default defineHandler((event) => {
-  const authError = authenticationError(event.req)
-  if (authError) return authError
-  engine.start()
-  return engine.status
+  event.res.headers.set('Cache-Control', 'no-store')
+  return engine.statusFor(event.req.headers.get(tabTokenHeader))
 })

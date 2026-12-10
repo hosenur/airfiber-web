@@ -39,6 +39,7 @@ COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 COPY server/rtc-worker.cjs /app/rtc-worker.cjs
 ENV HOST=0.0.0.0 PORT=8088
 EXPOSE 8088
+RUN install -d -o bun -g bun -m 0700 /app/data
 USER bun
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD bun -e "fetch('http://127.0.0.1:8088/api/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"

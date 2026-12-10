@@ -6,3 +6,21 @@ services:
         required: false
     network_mode: host
     restart: unless-stopped
+    volumes:
+      - call-history:/app/data
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    network_mode: host
+    environment:
+      LAN_IP: ${PUBLIC_IP:-127.0.0.1}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  call-history:
+  caddy-data:
+  caddy-config:
