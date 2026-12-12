@@ -36,7 +36,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The container uses host networking and listens on port `8088`. It registers with the router at startup, even if no browser is open. When the line is ready, type a number and press **Enter** or select **Call**. `/api/health` reports the registration state as `sipReady`.
+The container uses host networking and listens on port `8088`. It registers with the router at startup, even if no browser is open. When the line is ready, type a number and press **Enter** or select **Call**. For landlines, include the full area code, starting with `0` for domestic dialing. `/api/health` reports the registration state as `sipReady`.
 
 The dialer has no login. Keep it on a trusted local network. Use HTTPS or localhost for microphone access. The router issues temporary SIP credentials. The server keeps them in memory and never sends them to the browser.
 

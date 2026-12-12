@@ -50,14 +50,15 @@ std::string destination(std::string number) {
   number.erase(std::remove_if(number.begin(), number.end(), [](unsigned char c) {
     return !std::isdigit(c) && c != '+';
   }), number.end());
-  if (number.rfind("+91", 0) == 0 && number.size() > 3) number.erase(0, 3);
+  const bool hasIndiaCountryCode = number.rfind("+91", 0) == 0;
+  if (hasIndiaCountryCode) number.erase(0, 3);
   else if (!number.empty() && number[0] == '+') number.erase(0, 1);
-  if (number.size() == 10 && (number[0] >= '6' && number[0] <= '9')) number = "0" + number;
-  else if (number.size() == 10 && number.rfind("33", 0) == 0) number = "0" + number;
-  else if (number.size() == 8 && number[0] >= '2' && number[0] <= '9') number = "033" + number;
-  else if (number.size() == 12 && number.rfind("91", 0) == 0 && number[2] >= '6' && number[2] <= '9') number = "0" + number.substr(2);
-  if (number.size() < 7 || number.size() > 16 || !std::all_of(number.begin(), number.end(), ::isdigit))
+  if (number.size() < 10)
+    throw std::runtime_error("Enter the full phone number, including the area code for landlines");
+  if (number.size() > 16 || !std::all_of(number.begin(), number.end(), ::isdigit))
     throw std::runtime_error("Enter a valid phone number");
+  if (number.size() == 10 && (hasIndiaCountryCode || (number[0] >= '6' && number[0] <= '9'))) number = "0" + number;
+  else if (number.size() == 12 && number.rfind("91", 0) == 0 && number[2] >= '6' && number[2] <= '9') number = "0" + number.substr(2);
   return number;
 }
 
