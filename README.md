@@ -32,14 +32,18 @@ docker compose ps
 
 ## Voice API Overview (LAN)
 
+Create a Voice API key in the dashboard at `http://<PUBLIC_IP>:8089/keys`, then set `VOICE_API_KEY` to that value.
+
 ### Check Line Status
 ```sh
-curl http://127.0.0.1:8089/v1/line
+curl http://127.0.0.1:8089/v1/line \
+  -H "Authorization: Bearer $VOICE_API_KEY"
 ```
 
 ### Place an Outbound Call (Fail-Fast `409 Line Busy`)
 ```sh
 curl -X POST http://127.0.0.1:8089/v1/calls \
+  -H "Authorization: Bearer $VOICE_API_KEY" \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: order-42' \
   -d '{
@@ -52,26 +56,28 @@ curl -X POST http://127.0.0.1:8089/v1/calls \
 ```
 Returns `201 Created` when dialing, or `409 Conflict` (`{ "code": "LINE_BUSY", "ownerKind": "browser" | "api" }`) if a call is already active.
 
-### Using the Official Twilio SDK Drop-In
+### Use the official Twilio SDK
 
 `voice-api` also implements Twilio's `/2010-04-01/Accounts/:accountSid/Calls.json` REST endpoints, Basic Auth (`AccountSid:API_TOKEN`), **TwiML XML** (`<Connect><Stream>`, `<Play>`, `<Gather>`, `<Pause>`, `<Reject>`, `<Hangup>`), and Twilio's Media Streams WebSocket protocol (`mulaw_8000` default for `<Stream>`, or `encoding="pcm_16000"`).
 
-Pass a tiny `httpClient` rewrite to point `twilio-node` or `twilio-python` at your LAN host (see [`examples/twilio-node-client.ts`](./examples/twilio-node-client.ts) and [`examples/twilio-python-client.py`](./examples/twilio-python-client.py)):
+For the Twilio-compatible Calls endpoint, point the stock SDK at the Voice API before your first call request. Use your **airfiber-web API key** as the auth token.
 
 ```ts
 import twilio from 'twilio'
-import { LocalTwilioHttpClient } from './examples/twilio-node-client'
 
-const client = twilio('AC_LOCAL', process.env.API_TOKEN || 'local', {
-  httpClient: new LocalTwilioHttpClient('http://192.168.29.100:8089'),
-})
-
+const client = twilio('AC_LOCAL', process.env.TWILIO_AUTH_TOKEN!)
+client.api.baseUrl = process.env.VOICE_API_URL!
 const call = await client.calls.create({
-  to: '+919876543210',
-  from: '+911234567890',
-  twiml: '<Response><Connect><Stream url="ws://192.168.29.100:3000/stream" /></Connect></Response>',
+  to: process.env.TO_NUMBER!,
+  from: process.env.FROM_NUMBER!,
+  twiml: '<Response><Pause length="2"/><Hangup/></Response>',
 })
 ```
+
+Set `VOICE_API_URL` to your Voice API URL, `TWILIO_AUTH_TOKEN` to the Voice API key, and `FROM_NUMBER` and `TO_NUMBER` to your Jio line and a test number. The runnable examples pause for two seconds after answer, then hang up.
+
+- [Node example](examples/twilio-node-client.ts): `bun install --frozen-lockfile`, then `bun run examples/twilio-node-client.ts`. Uses `twilio@6.4.0`.
+- [Python example](examples/twilio_python_client.py): `python -m pip install twilio==9.14.0`, then `python examples/twilio_python_client.py`. Uses `client.api.base_url` for the same override.
 
 ### Handle Incoming Calls via Webhook
 Set `INBOUND_WEBHOOK_URL=http://192.168.29.50:3000/inbound`. On incoming PSTN calls, `voice-api` POSTs `{ event: "call.incoming", callId, from, to, direction }` (or Twilio form-encoded `CallSid`/`From`/`To` when `INBOUND_WEBHOOK_FORMAT=twilio`) and automatically accepts **either** JSON actions **or** TwiML XML (`<Response><Connect><Stream .../></Connect></Response>`).

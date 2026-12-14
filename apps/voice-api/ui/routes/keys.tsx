@@ -86,6 +86,9 @@ function KeysPage() {
   }
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:8089'
+  const twilioSnippet = revealed
+    ? `import twilio from 'twilio'\n\nconst client = twilio('AC_LOCAL', ${JSON.stringify(revealed.plaintext)})\nclient.api.baseUrl = ${JSON.stringify(origin)}`
+    : ''
 
   return (
     <div className="space-y-6">
@@ -156,21 +159,12 @@ function KeysPage() {
                 <Button
                   intent="plain"
                   size="xs"
-                  onPress={() =>
-                    copyText(
-                      'twilio',
-                      `const client = twilio('AC_LOCAL', '${revealed.plaintext}', {\n  httpClient: new LocalTwilioHttpClient('${origin}'),\n})`,
-                    )
-                  }
+                  onPress={() => copyText('twilio', twilioSnippet)}
                 >
                   {copied === 'twilio' ? 'Copied' : 'Copy'}
                 </Button>
               </div>
-              <pre className="overflow-x-auto font-mono text-[11px] text-muted-foreground">
-{`twilio('AC_LOCAL', '${revealed.plaintext}', {
-  httpClient: new LocalTwilioHttpClient('${origin}')
-})`}
-              </pre>
+              <pre className="overflow-x-auto font-mono text-[11px] text-muted-foreground">{twilioSnippet}</pre>
             </div>
           </div>
         </Note>

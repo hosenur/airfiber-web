@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import twilio from 'twilio'
 import type { MediaStreamOutgoingMessage } from '@airfiber/protocol'
 import { GatewayEngine } from '../apps/sip-gateway/src/engine'
 import { createGatewayServer } from '../apps/sip-gateway/src/server'
 import { createVoiceApiServer } from '../apps/voice-api/src/server'
 import { parseTwiml } from '../apps/voice-api/src/twiml'
-import { LocalTwilioHttpClient } from '../examples/twilio-node-client'
 
 const fixture = fileURLToPath(new URL('./fixtures/recovery-bridge.cjs', import.meta.url))
 const accountSid = 'AC_TEST_LOCAL'
@@ -117,7 +117,7 @@ test('parseTwiml translates TwiML XML verbs in document order', () => {
   ])
 })
 
-test('Twilio SDK LocalTwilioHttpClient creates, inspects, enforces 409 busy, streams TwiML, and hangs up calls', async () => {
+test('stock Twilio SDK creates, lists, and hangs up calls, streams TwiML, and handles a busy line', async () => {
   let startEvent: Extract<MediaStreamOutgoingMessage, { event: 'start' }> | undefined
 
   const mockApp = Bun.serve({
@@ -140,33 +140,19 @@ test('Twilio SDK LocalTwilioHttpClient creates, inspects, enforces 409 busy, str
   const stack = createStack()
   try {
     await until(() => stack.engine.ready, 'gateway SIP ready')
-    const httpClient = new LocalTwilioHttpClient(stack.voiceApi.url)
+    const client = twilio(accountSid, authToken)
+    client.api.baseUrl = stack.voiceApi.url
+    const unauth = twilio(accountSid, 'wrong')
+    unauth.api.baseUrl = stack.voiceApi.url
+    await expect(unauth.calls.list({ limit: 1 })).rejects.toMatchObject({ status: 401 })
 
-    // Wrong Basic Auth token -> 401 Twilio error
-    const unauth = await httpClient.request({
-      method: 'GET',
-      uri: `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
-      username: accountSid,
-      password: 'wrong',
+    const call = await client.calls.create({
+      to: '+919876543210',
+      from: '+911234567890',
+      twiml: `<Response><Connect><Stream url="ws://127.0.0.1:${mockApp.port}/stream"><Parameter name="voice" value="test"/></Stream></Connect></Response>`,
     })
-    expect(unauth.statusCode).toBe(401)
-
-    // Exact POST that twilio-node sends for client.calls.create(...)
-    const createRes = await httpClient.request({
-      method: 'POST',
-      uri: `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
-      username: accountSid,
-      password: authToken,
-      data: {
-        To: '+919876543210',
-        From: '+911234567890',
-        Twiml: `<Response><Connect><Stream url="ws://127.0.0.1:${mockApp.port}/stream"><Parameter name="voice" value="test"/></Stream></Connect></Response>`,
-      },
-    })
-    expect(createRes.statusCode).toBe(201)
-    const call = createRes.body as { sid: string; account_sid: string; direction: string }
     expect(call.sid.startsWith('CA')).toBe(true)
-    expect(call.account_sid).toBe(accountSid)
+    expect(call.accountSid).toBe(accountSid)
     expect(call.direction).toBe('outbound-api')
 
     await until(() => Boolean(startEvent), 'Twilio Media Stream start event')
@@ -178,36 +164,15 @@ test('Twilio SDK LocalTwilioHttpClient creates, inspects, enforces 409 busy, str
       mediaFormat: { encoding: 'mulaw_8000', sampleRate: 8000, channels: 1 },
     })
 
-    // Second concurrent call fails fast with 409 Twilio error
-    const busyRes = await httpClient.request({
-      method: 'POST',
-      uri: `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
-      username: accountSid,
-      password: authToken,
-      data: { To: '+919876543211', From: '+911234567890', Twiml: '<Response><Hangup/></Response>' },
-    })
-    expect(busyRes.statusCode).toBe(409)
+    await expect(client.calls.create({
+      to: '+919876543211', from: '+911234567890', twiml: '<Response><Hangup/></Response>',
+    })).rejects.toMatchObject({ status: 409, code: 21220 })
 
-    // List calls via GET /Calls.json
-    const listRes = await httpClient.request({
-      method: 'GET',
-      uri: `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
-      username: accountSid,
-      password: authToken,
-    })
-    expect(listRes.statusCode).toBe(200)
-    expect((listRes.body as { calls: { sid: string }[] }).calls[0].sid).toBe(call.sid)
+    const calls = await client.calls.list({ limit: 1 })
+    expect(calls[0]?.sid).toBe(call.sid)
 
-    // Hang up via client.calls(sid).update({ status: 'completed' })
-    const hangupRes = await httpClient.request({
-      method: 'POST',
-      uri: `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls/${call.sid}.json`,
-      username: accountSid,
-      password: authToken,
-      data: { Status: 'completed' },
-    })
-    expect(hangupRes.statusCode).toBe(200)
-    expect((hangupRes.body as { status: string }).status).toBe('completed')
+    const ended = await client.calls(call.sid).update({ status: 'completed' })
+    expect(ended.status).toBe('completed')
   } finally {
     stack.stop()
     mockApp.stop(true)
